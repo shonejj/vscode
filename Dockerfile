@@ -24,14 +24,17 @@ COPY . .
 ENV ELECTRON_SKIP_BINARY_DOWNLOAD=1 \
 	PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1
 
-# The install's last step runs `git config`, which needs a repository.
+# The install's last step runs `git config`, and the build reads the commit: both need a repository.
 RUN --mount=type=cache,id=agent-console-pnpm,target=/root/.local/share/pnpm/store \
 	corepack enable \
 	&& git init -q \
+	&& git -c user.name=build -c user.email=build@localhost commit -q --allow-empty -m "Docker build" \
 	&& pnpm install --frozen-lockfile
 
 # The agent host runs from out/, the console is one bundle in out-agent-console/.
-RUN pnpm run transpile-client \
+# The icon font comes from node_modules; the full compile copies it, these faster builds do not.
+RUN cp node_modules/@vscode/codicons/dist/codicon.ttf src/vs/base/browser/ui/codicons/codicon/codicon.ttf \
+	&& pnpm run transpile-client \
 	&& node build/next/index.ts bundle --minify --target web --out out-agent-console \
 	&& (pnpm run download-builtin-extensions || echo "Built-in extensions not downloaded; the developer view will miss some") \
 	&& echo "docker" > out-agent-console/.build-stamp

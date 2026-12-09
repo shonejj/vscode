@@ -9,3 +9,8 @@ out-*
 .agents/skills/taste-skill
 .agents/skills/ui-ux-pro-max
 *.log
+extensions/**/dist
+extensions/**/out
+.vscode-test
+test-results
+coverage

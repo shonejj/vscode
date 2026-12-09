@@ -68,6 +68,8 @@ fi
 
 if [ "$BUILD" == "1" ]; then
 	echo "[agent-console] Building (about a minute)"
+	# The icon font comes from node_modules; the full compile copies it, these faster builds do not.
+	cp node_modules/@vscode/codicons/dist/codicon.ttf src/vs/base/browser/ui/codicons/codicon/codicon.ttf
 	# The agent host runs from out/; the console is one bundle in out-agent-console/. They build side by side.
 	pnpm run transpile-client >/tmp/agent-console-transpile.log 2>&1 &
 	TRANSPILE=$!
