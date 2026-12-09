@@ -1,4 +1,14 @@
 # Visual Studio Code - Open Source ("Code - OSS")
+
+> **Agent Console**: a simple project-and-agent front end on top of the Agents window, for business and technical users.
+> Run it locally with one command (Node.js 24 and git needed):
+>
+> ```bash
+> git clone https://github.com/shonejj/vscode.git && cd vscode && ./scripts/agent-console.sh
+> ```
+>
+> Add `--demo` to try it without an API key. See [AGENT_CONSOLE.md](AGENT_CONSOLE.md).
+
 [![Feature Requests](https://img.shields.io/github/issues/microsoft/vscode/feature-request.svg)](https://github.com/microsoft/vscode/issues?q=is%3Aopen+is%3Aissue+label%3Afeature-request+sort%3Areactions-%2B1-desc)
 [![Bugs](https://img.shields.io/github/issues/microsoft/vscode/bug.svg)](https://github.com/microsoft/vscode/issues?utf8=✓&q=is%3Aissue+is%3Aopen+label%3Abug)
 

@@ -3216,6 +3216,11 @@ export class SessionSectionRenderer implements ITreeRenderer<SessionListItem, Fu
 			}));
 		}
 
+		if (element.navigationItem?.active) {
+			template.container.classList.add('active');
+			template.container.closest('.monaco-list-row')?.setAttribute('aria-current', 'page');
+		}
+
 		this.updateChevron(template, collapsible, collapsed, this.isMutedHeader(element));
 
 		if (element.id === AUTOMATIONS_SECTION_ID) {
@@ -3259,7 +3264,7 @@ export class SessionSectionRenderer implements ITreeRenderer<SessionListItem, Fu
 				this.rowConfig,
 			);
 		} else if (!element.pinnedCanvas) {
-			const defaultIcon = getSessionSectionIcon(element.id);
+			const defaultIcon = element.navigationItem?.icon ?? getSessionSectionIcon(element.id);
 			const appearance = isSessionGroupingSection(element.id) ? this.getAppearance(element.id) : undefined;
 			const { icon, emoji } = getSessionHeaderIcon(appearance?.icon, appearance ? defaultIcon ?? Codicon.folder : defaultIcon);
 			renderSessionHeaderIcon(

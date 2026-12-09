@@ -16,8 +16,8 @@ import { InMemoryStorageService } from '../../../../../../platform/storage/commo
 import { IUriIdentityService } from '../../../../../../platform/uriIdentity/common/uriIdentity.js';
 import { ChatInteractivity, IChat, ISession, ISessionWorkspace, SessionStatus } from '../../../../../services/sessions/common/session.js';
 import { ISessionGroup, SessionGroupTree } from '../../../browser/sessionGroupsService.js';
-import { isSessionGroupItem, isSessionItem, isSessionPlaceholder, isSessionSection, isSessionShowMore, SessionListItem, SessionsGrouping, SessionsSorting } from '../../../browser/views/sessionsListCommon.js';
-import { GROUPS_SECTION_ID, QUICK_CHATS_SECTION_ID, RECENTLY_UPDATED_SESSION_THRESHOLD_MS, WORKSPACES_SECTION_ID } from '../../../browser/views/sessionsListHelpers.js';
+import { ISessionSection, isSessionGroupItem, isSessionItem, isSessionPlaceholder, isSessionSection, isSessionShowMore, SessionListItem, SessionsGrouping, SessionsSorting } from '../../../browser/views/sessionsListCommon.js';
+import { AUTOMATIONS_SECTION_ID, CONTRIBUTED_NAVIGATION_SECTION_PREFIX, GROUPS_SECTION_ID, isShortcutSection, NEW_SESSION_SECTION_ID, QUICK_CHATS_SECTION_ID, RECENTLY_UPDATED_SESSION_THRESHOLD_MS, WORKSPACES_SECTION_ID } from '../../../browser/views/sessionsListHelpers.js';
 import { SessionsListFilters } from '../../../browser/views/sessionsListFilters.js';
 import { buildSessionsListModel, computeRenderValidUntil, EMPTY_SESSIONS_LIST_RENDER_SNAPSHOT, FOUR_DAYS_MS, getSessionListItemId, ISessionsListModelGroups, ISessionsListModelInput, SCOPE_EMPTY_PLACEHOLDER_ID } from '../../../browser/views/sessionsListModel.js';
 import { IInboxSessionAttention, InboxNotificationPriority, InboxTab } from '../../../common/sessionAttentionService.js';
@@ -222,6 +222,24 @@ suite('Sessions - SessionsListModel', () => {
 			withHint: { section: SessionInboxSection.ReadyForYou, children: [{ placeholder: SessionInboxSection.ReadyForYou }, { session: 'r1' }] },
 			withoutHint: { section: SessionInboxSection.ReadyForYou, children: [{ session: 'r1' }] },
 			commands: [EDIT_INBOX_PRIORITIES_COMMAND_ID, HIDE_INBOX_PRIORITIES_HINT_COMMAND_ID],
+		});
+	});
+
+	test('lists contributed navigation rows after New Session, as shortcuts or as rows of the list', () => {
+		const home: ISessionSection = { id: `${CONTRIBUTED_NAVIGATION_SECTION_PREFIX}home`, label: 'Home', sessions: [], navigationItem: { commandId: 'test.home', icon: undefined, active: true } };
+		const agents: ISessionSection = { id: `${CONTRIBUTED_NAVIGATION_SECTION_PREFIX}agents`, label: 'Agents', sessions: [], navigationItem: { commandId: 'test.agents', icon: undefined, active: false } };
+		const build = (showNavigationShortcuts: boolean) => buildSessionsListModel(createInput({ showNavigationShortcuts, showAutomations: true, contributedNavigationSections: [home, agents] }));
+
+		const asShortcuts = build(true);
+		const asRows = build(false);
+		assert.deepStrictEqual({
+			shortcuts: asShortcuts.navigationSections.map(section => section.id),
+			rows: describeNodes(asRows.children).slice(0, 3),
+			isShortcut: isShortcutSection(home.id),
+		}, {
+			shortcuts: [NEW_SESSION_SECTION_ID, home.id, agents.id, AUTOMATIONS_SECTION_ID],
+			rows: [{ section: home.id, children: [] }, { section: agents.id, children: [] }, { section: AUTOMATIONS_SECTION_ID, children: [] }],
+			isShortcut: true,
 		});
 	});
 

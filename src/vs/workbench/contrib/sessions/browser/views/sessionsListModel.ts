@@ -294,6 +294,8 @@ export interface ISessionsListModelInput {
 	readonly showsCanvasesSection: boolean;
 	readonly canvasesSection: ISessionSection | undefined;
 	readonly pinnedCanvasSections: readonly ISessionSection[];
+	/** The rows that contributions add above the sessions. */
+	readonly contributedNavigationSections?: readonly ISessionSection[];
 	readonly isSessionInScope: (session: ISession) => boolean;
 	readonly isSessionPinned: (session: ISession) => boolean;
 	readonly pinnedSectionIds: readonly string[];
@@ -486,6 +488,7 @@ export function buildSessionsListModel(input: ISessionsListModelInput, precomput
 		showsCanvasesSection,
 		canvasesSection,
 		pinnedCanvasSections,
+		contributedNavigationSections = [],
 		isSessionInScope,
 		isSessionPinned,
 		pinnedSectionIds,
@@ -1157,6 +1160,9 @@ export function buildSessionsListModel(input: ISessionsListModelInput, precomput
 	const navigationSections: ISessionSection[] = [];
 	if (showNavigationShortcuts) {
 		navigationSections.push({ id: NEW_SESSION_SECTION_ID, label: localize('newSession', "New Session"), sessions: [] });
+		navigationSections.push(...contributedNavigationSections);
+	} else {
+		children.push(...contributedNavigationSections.map(section => renderSection(section)));
 	}
 	if (showAutomations) {
 		const automationsSection: ISessionSection = { id: AUTOMATIONS_SECTION_ID, label: localize('automations', "Automations"), sessions: [] };

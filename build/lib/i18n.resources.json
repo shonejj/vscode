@@ -705,6 +705,10 @@
 			"project": "vscode-sessions"
 		},
 		{
+			"name": "vs/sessions/contrib/agentConsole",
+			"project": "vscode-sessions"
+		},
+		{
 			"name": "vs/workbench/contrib/sessions",
 			"project": "vscode-sessions"
 		},
