@@ -1,6 +1,6 @@
 {
 	"$schema": "vscode://schemas/color-theme",
-	"name": "SupaDevX Light",
+	"name": "Console Light",
 	"include": "./2026-light.json",
 	"type": "light",
 	"colors": {

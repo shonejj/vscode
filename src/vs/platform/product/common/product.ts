@@ -78,8 +78,8 @@ else {
 	if (Object.keys(product).length === 0) {
 		Object.assign(product, {
 			version: '1.104.0-dev',
-			nameShort: 'SupaDevX',
-			nameLong: 'SupaDevX',
+			nameShort: 'Agent Console',
+			nameLong: 'Agent Console',
 			applicationName: 'code-oss',
 			dataFolderName: '.vscode-oss',
 			urlProtocol: 'code-oss',

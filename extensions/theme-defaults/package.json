@@ -14,10 +14,10 @@
   "contributes": {
     "themes": [
       {
-        "id": "SupaDevX Light",
-        "label": "%supadevxLightThemeLabel%",
+        "id": "Console Light",
+        "label": "%consoleLightThemeLabel%",
         "uiTheme": "vs",
-        "path": "./themes/supadevx-light.json"
+        "path": "./themes/console-light.json"
       },
       {
         "id": "Light 2026",

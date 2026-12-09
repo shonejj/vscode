@@ -372,8 +372,8 @@ import './contrib/relauncher/browser/relauncher.contribution.js';
 // Modern UI (experimental)
 import './contrib/modernUI/browser/modernUI.contribution.js';
 
-// SupaDevX business-friendly look and defaults
-import './contrib/supadevx/browser/supadevx.contribution.js';
+// Agent Console: business-friendly app shell (developer view = classic workbench)
+import './contrib/agentConsole/browser/agentConsole.contribution.js';
 
 // Tasks
 import './contrib/tasks/browser/task.contribution.js';
