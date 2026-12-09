@@ -627,10 +627,6 @@
 			"project": "vscode-workbench"
 		},
 		{
-			"name": "vs/workbench/contrib/agentConsole",
-			"project": "vscode-workbench"
-		},
-		{
 			"name": "vs/workbench/contrib/authentication",
 			"project": "vscode-workbench"
 		},
@@ -702,10 +698,6 @@
 		},
 		{
 			"name": "vs/sessions/contrib/automations",
-			"project": "vscode-sessions"
-		},
-		{
-			"name": "vs/sessions/contrib/agentConsole",
 			"project": "vscode-sessions"
 		},
 		{

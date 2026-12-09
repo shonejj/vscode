@@ -14,12 +14,6 @@
   "contributes": {
     "themes": [
       {
-        "id": "Console Light",
-        "label": "%consoleLightThemeLabel%",
-        "uiTheme": "vs",
-        "path": "./themes/console-light.json"
-      },
-      {
         "id": "Light 2026",
         "label": "%light2026ThemeLabel%",
         "uiTheme": "vs",

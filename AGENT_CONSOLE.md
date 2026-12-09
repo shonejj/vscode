@@ -1,11 +1,14 @@
 # Agent Console
 
-Agent Console is a simpler front door to this repository's Agents window. Someone with no
-technical background names a project, says in their own words what it should do, picks an
-agent, and follows the agent's work. Technical users can open the same projects in the
-classic VS Code view at any time.
+Agent Console is a workspace where anyone can describe what they want built and have an AI
+agent build it. Each project gets its own box: a folder, an agent (Claude Code, Codex,
+GitHub Copilot, Pi, Hermes, Gemini CLI, Goose, OpenCode or your own) and a VS Code that is
+already set up on it. People without a technical background talk to the agent in a simple
+page; developers open the same project in VS Code.
 
-## Run it locally (one command)
+## Run it
+
+### On your machine (one command)
 
 Needs Node.js 24 (see `.nvmrc`) and git. On macOS or Linux:
 
@@ -14,146 +17,151 @@ git clone https://github.com/shonejj/vscode.git && cd vscode && ./scripts/agent-
 ```
 
 The first run installs dependencies (several minutes: it is the whole editor platform) and
-builds in about a minute. Later runs start in about two seconds, and rebuild by themselves
-when the sources changed (a pull, a branch switch, an edit). The console opens at
-<http://127.0.0.1:8080/>.
+builds in about a minute. Later runs start in a second or two, and rebuild by themselves
+when the sources changed. The console opens at <http://127.0.0.1:8080/>. The built-in
+**Demo agent** works without any key, so you can try the whole flow first.
 
-To try it before you have any API key, add the scripted demo agent:
+Options (all optional, also settable through the environment):
 
-```bash
-./scripts/agent-console.sh --demo
-```
+| Option | Environment | Default | Meaning |
+| --- | --- | --- | --- |
+| `--port` | `AGENT_CONSOLE_PORT` | `8080` | The one port for the page, the API and every project. |
+| `--host` | `AGENT_CONSOLE_HOST` | `127.0.0.1` | Address to listen on. |
+| `--allowed-host` | `AGENT_CONSOLE_ALLOWED_HOSTS` | | Another host name to answer to, such as a server name (comma separated in the environment). |
+| `--password` | `AGENT_CONSOLE_PASSWORD` | | Ask for this password before showing anything. |
+| `--workspace` | `AGENT_CONSOLE_WORKSPACE` | `~/AgentConsole` | Where local project folders are created. |
+| `--data` | `AGENT_CONSOLE_HOME` | `~/.agent-console` | Projects, settings, keys and each project's engine state. |
+| `--box-image` | `AGENT_CONSOLE_BOX_IMAGE` | `agent-console-box` | Image for projects that run in Docker. |
+| `--name` | `AGENT_CONSOLE_NAME` | `Agent Console` | Product name, until changed in Settings. |
+| | `AGENT_CONSOLE_DEFAULT_RUNTIME` | `local` | Where new projects run at first: `local` or `docker`. |
+| `--build` | | | Rebuild even if nothing changed. |
+| `--no-open` | | | Do not open a browser. |
 
-To force a rebuild:
-
-```bash
-./scripts/agent-console.sh --build
-```
-
-Other options (all optional):
-
-| Option | Default | Meaning |
-| --- | --- | --- |
-| `--port` | `8080` | Console port. The agent host uses port + 1, the developer view port + 2. |
-| `--host` | `127.0.0.1` | Address to listen on. Keep the default unless you know you need another. |
-| `--allowed-host` | | Another host name the console answers to, such as a server name (`AGENT_CONSOLE_ALLOWED_HOSTS`, comma separated). |
-| `--workspace` | `~/AgentConsole` | Folder that holds the projects (`AGENT_CONSOLE_WORKSPACE`). |
-| `--data` | `~/.agent-console` | Where keys and agent settings are kept (`AGENT_CONSOLE_HOME`). |
-| `--name` | `Agent Console` | Product name shown in the window title. |
-| `--demo` | off | Add the scripted demo agent. |
-| `--no-developer-view` | off | Do not start the classic VS Code view. |
-| `--no-open` | off | Do not open a browser. |
-| `--dev` | off | Serve the unbundled sources from `out/` (for working on the console: `pnpm run watch-client`, then reload). |
-
-## Run it with Docker
+### With Docker, one container per project
 
 ```bash
-docker build -t agent-console .
-docker run --rm -p 127.0.0.1:8080-8082:8080-8082 \
-  -v agent-console-data:/data -v agent-console-projects:/projects agent-console
+git clone https://github.com/shonejj/vscode.git && cd vscode && docker compose build && docker compose up -d
 ```
 
-Open <http://localhost:8080/>. Keys live in the `/data` volume and projects in `/projects`,
-so they survive restarts. Map the same three port numbers on both sides: the browser talks
-to the agent host on 8081 and the developer view on 8082. Add `-e AGENT_CONSOLE_DEMO=1` for
-the demo agent. To reach it by a server name, add
-`-e AGENT_CONSOLE_ALLOWED_HOSTS=console.example.com`, and only behind your own sign-in (see
-"Later: the admin side"): the engine itself has no accounts.
+This builds two images from the one `Dockerfile`: `agent-console` (the console) and
+`agent-console-box` (a project). The console gets the Docker socket and starts a container
+from `agent-console-box` for every project, on the `agent-console` network. Keys and
+settings live in the `console-data` volume; each project has a workspace volume and a data
+volume of its own.
 
-The image builds in two stages: the first installs and builds (compilers included), the
-second keeps only what runs, and runs as the unprivileged `node` user.
+The box image includes Pi, Gemini CLI and OpenCode. Build it with `--build-arg HERMES=1`
+to add Hermes, or `--build-arg EXTRA_AGENTS=` for a smaller image without them.
 
-## Why it starts fast
+Without compose, as a single container that runs projects as processes inside it:
 
-The console is served as one bundled script and stylesheet (`out-agent-console/`, about
-7 MB compressed) instead of the 6,000 separate development modules: the first load takes
-about 3 seconds instead of 18, a reload about 1 second. The engine compresses files once and
-keeps them in memory, and answers unchanged files with `304 Not Modified`.
-
-## What you get
-
-The Agents window sidebar gets three entries above the sessions list:
-
-- **Home**: start a project (name, what to build, which agent), see every project with
-  how many sessions it has and whether an agent is working, needs input, is done or
-  stopped with an error. Opening a project resumes its latest session.
-- **Agents**: connect agents with your own keys (BYOK), see which are connected, and pick
-  the agent new projects use.
-- **Developer View**: the full VS Code editor on the same projects folder.
-
-Everything else is the Agents window's own, unchanged: each project session has the chat,
-the **Changes** view with diffs of what the agent edited, **Files**, terminal, browser
-preview, GitHub integration, Automations, and Customizations (Plugins, MCP servers,
-Skills, Instructions).
-
-The brand name and logo are settings: `agentConsole.brand.name` and
-`agentConsole.brand.logo` (an `https:` URL or a `data:image/...` URI).
-`agentConsole.defaultAgent` is the agent new projects use.
+```bash
+docker build -t agent-console . && docker run --rm -p 127.0.0.1:8080:8080 -v agent-console-data:/data -v agent-console-projects:/projects agent-console
+```
 
 ## How it fits together
 
 ```
-browser ──► scripts/agent-console.ts  (engine: serves the window, keys and projects API)
+browser ──► router (console/router)      one port: the page, /api, /p/<project>/…
               │
-              ├─► Agent Host (out/vs/platform/agentHost/node/agentHostServerMain.js)
-              │     harnesses: Claude Code, Codex, GitHub Copilot (+ demo agent)
-              │     runs each session in its project folder
+              ├─ runtime adapters        where a project's box runs
+              │    local    a process on this machine
+              │    docker   a container per project
+              │    remote   a box someone started elsewhere (address + token)
+              │    script   your script starts boxes anywhere (VM, microVM, cloud)
               │
-              └─► Developer view (scripts/code-web.js) on the same projects folder
+              └─► box (console/runtime/box.ts), one per project
+                    ├─ engine: the Agent Host with one agent enabled  →  /p/<id>/ahp
+                    └─ VS Code server, started on first use           →  /p/<id>/code/
 ```
 
-- **Engine** (`scripts/agent-console.ts`): starts the Agent Host with a random connection
-  token, serves the Agents window configured to connect to it, and exposes a small API
-  guarded by a per-run token: agent keys (`/api/agent-console/agents/:id`) and projects
-  (`/api/agent-console/projects`). A project is a folder with a README and a git
-  repository, so the Changes view can diff the agent's work from the first edit.
-- **Console** (`src/vs/sessions/contrib/agentConsole`): the Home and Agents pages. They are
-  custom views of the Agents window built from its own widgets (input boxes, select box,
-  buttons, the workbench list) and theme tokens, bundled with the window into
-  `out-agent-console/`. Sessions are ordinary Agents window
-  sessions whose folder is the project folder.
-- **Sidebar entries** come from a new menu, `SessionsNavigationMenu`
-  (`src/vs/workbench/contrib/sessions/browser/views/sessionsListCommon.ts`). Any
-  contribution can add a row above the sessions list with it.
+- **Router** (`console/router/main.ts`): serves the console page and the API, keeps
+  projects, settings and keys (`<data>/console.json` and `<data>/keys.json`, both mode
+  600), starts and stops boxes through a runtime adapter, and forwards `/p/<id>/ahp` and
+  `/p/<id>/code/` to the project's box. It answers only known host names, refuses
+  cross-site requests and WebSockets, and can ask for a password.
+- **Box** (`console/runtime/box.ts`): one project. It starts the engine with only the
+  project's agent enabled, and VS Code the first time someone opens it, both bound to
+  localhost behind the box's own port. Every request must carry the box token the router
+  gave it. A box is the unit you move between machines: the same file runs as a local
+  process, as the `box` image, or on any machine you can reach.
+- **Engine**: this repository's Agent Host
+  (`src/vs/platform/agentHost/node/agentHostServerMain.ts`). Claude Code, Codex and Copilot
+  are its built-in providers. Every other agent speaks the
+  [Agent Client Protocol](https://agentclientprotocol.com) and runs through the ACP
+  adapter (`src/vs/platform/agentHost/node/acp/`), configured with
+  `VSCODE_AGENT_HOST_ACP_AGENTS`.
+- **Console page** (`console/web`): plain TypeScript, built with esbuild in under a second.
+  It talks to each box over the Agent Host Protocol and keeps chat state with the engine's
+  own reducers, so it shows exactly what VS Code's chat would.
 
-### Keys (BYOK)
+### Agents and keys
 
-| Agent | Key | Where it is kept |
+| Agent | How it runs | Key |
 | --- | --- | --- |
-| Claude Code | Anthropic API key (`sk-ant-…`) | `<data>/keys.json` (mode 600), given to the Agent Host as `ANTHROPIC_API_KEY` |
-| Codex | OpenAI API key (`sk-…`) | Codex's own login in `<data>/codex` (`codex login --with-api-key`) |
-| GitHub Copilot | none | the window's GitHub sign-in, asked for when a Copilot session starts |
+| Claude Code | engine provider | Anthropic API key |
+| Codex | engine provider | OpenAI API key |
+| GitHub Copilot | engine provider | GitHub token with Copilot access |
+| Pi | ACP (`pi-acp`) | any one of Anthropic, OpenAI, Gemini, OpenRouter |
+| Hermes | ACP (`hermes acp`) | any one of OpenRouter, Anthropic, OpenAI |
+| Gemini CLI | ACP (`gemini --experimental-acp`) | Gemini API key |
+| Goose | ACP (`goose acp`) | any one of Anthropic, OpenAI, OpenRouter |
+| OpenCode | ACP (`opencode acp`) | any one of Anthropic, OpenAI, OpenRouter |
+| Your own | ACP, any command | none required |
+| Demo agent | ACP, built in | none |
 
-Keys never reach the browser: the API only returns the last four characters. Changing a
-key restarts the Agent Host so the agent picks it up.
+Keys are stored by the router and handed to a box only for its agent, as environment
+variables. They never reach the browser. On the local runtime the ACP agents must be
+installed on the machine (the Agents page shows the install command); the box image comes
+with Pi, Gemini CLI and OpenCode.
 
-Other harnesses (for example Pi or Hermes) need an Agent Host provider like the Claude
-and Codex ones in `src/vs/platform/agentHost/node`; once one exists, adding it to the
-`AGENTS` table in `scripts/agent-console.ts` and to the Agents page is all the console
-needs.
+### Running projects anywhere
 
-## Later: the admin side (separate service)
+The **Where projects run** page adds places to run:
 
-User accounts, sign-up and sign-in, keys set by a super admin, and project templates (for
-example an Odoo template that comes with its own plugins, skills and MCP servers) belong
-in a separate control-plane service in front of this engine, not inside it:
+- **A box that is already running**: start `node console/runtime/box.ts` (or the `box`
+  image) on any machine with `BOX_TOKEN` and `BOX_AGENT` set, and give the console its
+  address and token. Put TLS in front of it if the network is not private.
+- **A script**: the console calls it with `start`, `stop` or `remove`, passes the project in
+  `PROJECT_ID`, `PROJECT_NAME`, `BOX_TOKEN`, `BOX_AGENT`, `BOX_BASE_PATH` and the agent's
+  keys, and on `start` reads `{"url": "…"}` from its last line of output.
+  `console/runtimes/examples/ssh-docker.sh` runs boxes as containers on another machine over
+  SSH; the same contract fits VMs from a template, Firecracker microVMs, Fly Machines or
+  Kubernetes pods.
 
-1. **Accounts**: the control plane signs users in and starts one engine per user or team,
-   each with its own `--workspace` and `--data`.
-2. **Keys**: an admin stores keys in the control plane, which writes them into that
-   engine's data folder (the same `PUT /api/agent-console/agents/:id` call the Agents
-   page makes), so users never see them.
-3. **Templates**: a template is a starter folder plus the Customizations to install
-   (plugins, skills, MCP servers, instructions). Creating a project from a template
-   copies the folder and installs those, using the same Customizations the Agents window
-   already manages.
+A box is a long-lived process with an inbound WebSocket, so function platforms such as AWS
+Lambda (15 minute limit, no inbound connections) cannot host one. Use a VM, a microVM or a
+container service instead.
 
-The engine stays a single-user, local-first process. That keeps it simple to run and
-test.
+### Permissions
+
+The engine runs each agent in its project folder. Edits inside that folder go ahead;
+commands, and anything outside the folder, wait for the person in the console to allow or
+deny them. In the box image the agent runs as an unprivileged user with only its project's
+volumes.
+
+## Working on the console
+
+```bash
+node console/web/build.ts --watch        # rebuild the page on change
+node console/router/main.ts --no-open    # the router, after ./scripts/agent-console.sh built once
+npx tsc -p console/tsconfig.json         # typecheck the router and box
+npx tsc -p console/web/tsconfig.json     # typecheck the page
+```
+
+The demo agent (`console/agents/demo-agent.ts`) is a scripted ACP agent: it streams a
+thought and a plan, writes `hello.html` through the client, asks permission to run a
+command, and answers. It exercises every part of the page without a key.
+
+## Later: the admin side
+
+User accounts, keys set by an administrator for a team, and project templates (for example
+an Odoo template with its own plugins, skills and MCP servers) belong in a control plane in
+front of the router. The pieces are in place: the router already keeps each user's data
+under its own `--data` folder, keys by agent, and where projects run by runtime adapter.
 
 ## Design skills
 
-The console's pages were reviewed with four design skills for Claude Code: `frontend-design`
+The console page was designed with four design skills for Claude Code: `frontend-design`
 (Anthropic), `taste-skill`, `impeccable` and `ui-ux-pro-max`. They are not part of the
 repository; install them, pinned to reviewed versions, with:
 
@@ -163,10 +171,9 @@ repository; install them, pinned to reviewed versions, with:
 
 ## Limits today
 
-- The demo agent answers with fixed test replies. It checks that projects, sessions and
-  the Changes view work, it does not build anything. In the sidebar its sessions appear
-  under "Agent mock" rather than the project, because it reports no working folder.
-- The engine serves the web build. The desktop (Electron) build is not wired to it yet.
-- The first `pnpm install` takes several minutes; Docker builds it once into an image.
-- The engine is for one person on their own machine. Do not expose it on a network
-  without the control plane above.
+- Each real agent needs its own key and, for ACP agents on the local runtime, its command
+  installed. The demo agent runs through the same adapter and needs neither.
+- The Changes tab lists the files a conversation created or edited; line-by-line diffs are
+  in VS Code (Source Control).
+- The console is for one person or one trusted team per router. Put it behind a password
+  (`--password`) or your own sign-in before exposing it on a network.

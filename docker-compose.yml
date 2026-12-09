@@ -1,0 +1,46 @@
+# Agent Console with one container per project.
+#
+#   docker compose build
+#   docker compose up -d
+#
+# Then open http://localhost:8080/. The console starts a container from the agent-console-box
+# image for each project, on the agent-console network, and reaches it by name.
+
+services:
+  box-image:
+    # Only builds the project image; the console runs it.
+    image: agent-console-box
+    build:
+      context: .
+      target: box
+    entrypoint: ["true"]
+    restart: "no"
+
+  console:
+    image: agent-console
+    build:
+      context: .
+      target: app
+    ports:
+      - "127.0.0.1:8080:8080"
+    environment:
+      AGENT_CONSOLE_DEFAULT_RUNTIME: docker
+      # AGENT_CONSOLE_PASSWORD: change-me
+      # AGENT_CONSOLE_ALLOWED_HOSTS: console.example.com
+    volumes:
+      - console-data:/data
+      - console-projects:/projects
+      - /var/run/docker.sock:/var/run/docker.sock
+    # The Docker socket belongs to root; the console needs it to start project containers.
+    user: root
+    networks:
+      - agent-console
+    restart: unless-stopped
+
+volumes:
+  console-data:
+  console-projects:
+
+networks:
+  agent-console:
+    name: agent-console

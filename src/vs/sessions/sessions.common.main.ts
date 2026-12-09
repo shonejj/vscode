@@ -535,7 +535,6 @@ import './contrib/automations/browser/automations.desktop.contribution.js';
 import './contrib/canvases/browser/windowCanvases.contribution.js';
 import './contrib/remoteSessions/browser/remoteSessions.contribution.js';
 import './contrib/customViewTest/browser/customViewTest.contribution.js';
-import './contrib/agentConsole/browser/agentConsole.contribution.js';
 
 // Onboarding: the engine + spotlight presentation (from the workbench layer) and
 // the Agents window scenario data.

@@ -50,6 +50,9 @@ import { IAgentSdkDownloader, type IAgentSdkDownloadProgress } from './agentSdkD
 import { IAgentHostProviderService } from './agentHostProviderService.js';
 import { AgentHostCodexEnabledConfigKey, platformRootSchema } from '../common/agentHostSchema.js';
 import { AgentModelRefreshScheduler, MODEL_REFRESH_INTERVAL_MS } from './agentModelRefreshScheduler.js';
+import { join } from '../../../base/common/path.js';
+import { AcpAgent } from './acp/acpAgent.js';
+import { AgentHostAcpAgentsEnvVar, AgentHostAcpStateDirEnvVar, AgentHostCopilotAgentEnabledEnvVar, readAcpAgentDefinitions } from './acp/acpAgentDefinitions.js';
 import { AgentHostClaudeAgentEnabledEnvVar, AgentHostClaudeSdkRootEnvVar, AgentHostCodexAgentCodexHomeEnvVar, AgentHostCodexAgentEnabledEnvVar, AgentHostCodexAgentSdkRootEnvVar, isAgentEnabled } from '../common/agentService.js';
 import { AgentHostRestartRequestedExitCode } from '../common/agentHostProcessExit.js';
 import { WebSocketProtocolServer } from './webSocketTransport.js';
@@ -249,8 +252,10 @@ async function main(): Promise<void> {
 	let sdkDownloadProgress: Event<IAgentSdkDownloadProgress> | undefined;
 	if (!options.quiet) {
 		sdkDownloadProgress = runtime.sdkDownloadProgress;
-		providerService.registerProvider(instantiationService.createInstance(CopilotAgent, false));
-		log('CopilotAgent registered');
+		if (isAgentEnabled(process.env[AgentHostCopilotAgentEnabledEnvVar], true)) {
+			providerService.registerProvider(instantiationService.createInstance(CopilotAgent, false));
+			log('CopilotAgent registered');
+		}
 		// Claude and Codex providers are gated on two things:
 		//  1. The user-facing enable toggle (`chat.agentHost.<x>Agent.enabled`,
 		//     forwarded as an env var by the renderer-side starters; the remote
@@ -284,6 +289,15 @@ async function main(): Promise<void> {
 			};
 			registerCodexIfEnabled();
 			disposables.add(agentConfigurationService.onDidRootConfigChange(() => registerCodexIfEnabled()));
+		}
+	}
+
+	// Agents that speak the Agent Client Protocol (Hermes, Pi, Gemini CLI, Goose, OpenCode, ...), one provider each.
+	if (!options.quiet) {
+		const acpStateDir = process.env[AgentHostAcpStateDirEnvVar] || join(environmentService.userHome.fsPath, '.agent-host-acp');
+		for (const definition of readAcpAgentDefinitions(process.env[AgentHostAcpAgentsEnvVar], message => logService.warn(`[AgentHostServer] ${message}`))) {
+			providerService.registerProvider(new AcpAgent(definition, acpStateDir, message => logService.info(`[AcpAgent]${message}`)));
+			log(`AcpAgent '${definition.id}' registered`);
 		}
 	}
 

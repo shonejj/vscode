@@ -11,7 +11,6 @@ import { URI } from '../../../../../base/common/uri.js';
 import { localize } from '../../../../../nls.js';
 import { MenuId } from '../../../../../platform/actions/common/actions.js';
 import { RawContextKey } from '../../../../../platform/contextkey/common/contextkey.js';
-import { ThemeIcon } from '../../../../../base/common/themables.js';
 import { IChat, ISession, ISessionEnvironment, SessionStatus } from '../../../../services/sessions/common/session.js';
 import { ISessionGroup } from '../sessionGroupsService.js';
 import { IPinnedCanvas } from '../pinnedCanvases.js';
@@ -114,20 +113,6 @@ export enum SessionsSorting {
 	Updated = 'updated',
 }
 
-/**
- * Rows that contributions add to the top of the sessions sidebar, above the sessions, such as pages of their own.
- * Each item runs its command when opened; its `toggled` condition marks the row as the page shown.
- */
-export const SessionsNavigationMenu = new MenuId('SessionsNavigation');
-
-/** A row of {@link SessionsNavigationMenu}. */
-export interface ISessionsNavigationItem {
-	readonly commandId: string;
-	readonly icon: ThemeIcon | undefined;
-	/** Whether the row's page is the one shown. */
-	readonly active: boolean;
-}
-
 export interface ISessionSection {
 	readonly id: string;
 	readonly collapseStateId?: string;
@@ -143,8 +128,6 @@ export interface ISessionSection {
 	readonly environment?: ISessionEnvironment;
 	/** The pinned canvas a navigation row opens. */
 	readonly pinnedCanvas?: IPinnedCanvas;
-	/** The contributed navigation row this section is: see {@link SessionsNavigationMenu}. */
-	readonly navigationItem?: ISessionsNavigationItem;
 	/**
 	 * The root folder (the project or repository folder, never a session's worktree) of a workspace or repository section:
 	 * the root of its first session that has one. Unset when none of its sessions has a folder, or when that root is a cloud

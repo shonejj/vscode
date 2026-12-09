@@ -14,3 +14,4 @@ extensions/**/out
 .vscode-test
 test-results
 coverage
+console/web/dist

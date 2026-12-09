@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
 #
 # Sets up and starts Agent Console from a fresh checkout:
-#   ./scripts/agent-console.sh [--build] [agent-console.ts options]
+#   ./scripts/agent-console.sh [--build] [console options, see --help]
 #
-# The first run installs dependencies and builds; later runs start in a couple of seconds and
-# rebuild on their own when the sources changed (a pull, a branch switch, an edit). --build
-# forces a rebuild. Every other option goes to scripts/agent-console.ts (see --help there).
+# The first run installs dependencies and builds (a few minutes). Later runs start in a second or
+# two, and rebuild by themselves when the sources changed. --build forces a rebuild. Every other
+# option goes to the console router, console/router/main.ts.
 
 set -e
 
@@ -53,13 +53,13 @@ if [ ! -d node_modules ]; then
 fi
 
 # The sources the build was made from: the commit plus any local edits.
-STAMP_FILE=out-agent-console/.build-stamp
+STAMP_FILE=out/.agent-console-stamp
 if git rev-parse HEAD >/dev/null 2>&1; then
-	STAMP="$(git rev-parse HEAD) $(git status --porcelain -- src product.json | cksum)"
+	STAMP="$(git rev-parse HEAD) $(git status --porcelain -- src extensions product.json | cksum)"
 else
 	STAMP="no-git"
 fi
-if [ ! -f out/vs/platform/agentHost/node/agentHostServerMain.js ] || [ ! -f "$STAMP_FILE" ]; then
+if [ ! -f out/vs/platform/agentHost/node/agentHostServerMain.js ] || [ ! -f out/server-main.js ] || [ ! -f "$STAMP_FILE" ]; then
 	BUILD=1
 elif [ "$STAMP" != "no-git" ] && [ "$STAMP" != "$(cat "$STAMP_FILE")" ]; then
 	echo "[agent-console] The sources changed since the last build"
@@ -67,19 +67,25 @@ elif [ "$STAMP" != "no-git" ] && [ "$STAMP" != "$(cat "$STAMP_FILE")" ]; then
 fi
 
 if [ "$BUILD" == "1" ]; then
-	echo "[agent-console] Building (about a minute)"
-	# The icon font comes from node_modules; the full compile copies it, these faster builds do not.
+	echo "[agent-console] Building the engine and VS Code (about a minute)"
+	LOGS=$(mktemp -d)
+	# The icon font comes from node_modules; the full compile copies it, the fast builds do not.
 	cp node_modules/@vscode/codicons/dist/codicon.ttf src/vs/base/browser/ui/codicons/codicon/codicon.ttf
-	# The agent host runs from out/; the console is one bundle in out-agent-console/. They build side by side.
-	pnpm run transpile-client >/tmp/agent-console-transpile.log 2>&1 &
+	pnpm run transpile-client >"$LOGS/transpile.log" 2>&1 &
 	TRANSPILE=$!
-	node build/next/index.ts bundle --minify --target web --out out-agent-console >/tmp/agent-console-bundle.log 2>&1 &
-	BUNDLE=$!
-	if ! wait $TRANSPILE; then cat /tmp/agent-console-transpile.log >&2; exit 1; fi
-	if ! wait $BUNDLE; then cat /tmp/agent-console-bundle.log >&2; exit 1; fi
-	# Built-in extensions (themes, languages) the developer view loads
-	pnpm run download-builtin-extensions >/dev/null 2>&1 || echo "[agent-console] Could not download built-in extensions; the developer view will miss some" >&2
+	pnpm run build-fast-extensions >"$LOGS/extensions.log" 2>&1 &
+	EXTENSIONS=$!
+	if ! wait $TRANSPILE; then cat "$LOGS/transpile.log" >&2; exit 1; fi
+	if ! wait $EXTENSIONS; then cat "$LOGS/extensions.log" >&2; exit 1; fi
+	# Themes and language support that VS Code downloads rather than builds
+	pnpm run download-builtin-extensions >/dev/null 2>&1 || echo "[agent-console] Could not download the built-in extensions; VS Code will miss some themes and languages" >&2
 	echo "$STAMP" > "$STAMP_FILE"
 fi
 
-exec node ./scripts/agent-console.ts "${ARGS[@]}"
+# VS Code in each project installs plugins from Open VSX (a local product.overrides.json wins).
+[ -f product.overrides.json ] || cp console/product.overrides.json product.overrides.json
+
+# The console page: under a second
+node console/web/build.ts
+
+exec node console/router/main.ts "${ARGS[@]}"

@@ -120,25 +120,6 @@ export interface IDictationRuntimeProductConfig {
 	readonly integrityByTarget: Readonly<Record<string, string>>;
 }
 
-/**
- * How the Agents window reaches the Agent Console engine: the launcher's API for
- * keys and projects, and the agent host it runs.
- */
-export interface IAgentConsoleProductConfiguration {
-	/** Path of the launcher's API, such as `/api/agent-console/`. */
-	readonly apiBase: string;
-	/** Secret the API requires, generated for each launch. */
-	readonly apiToken: string;
-	/** Address (`host:port`) of the agent host that runs the agents. */
-	readonly agentHostAddress: string;
-	/** Folder on the agent host's machine where projects are created. */
-	readonly workspaceFolder: string;
-	/** Address of the classic VS Code view of the projects folder, when it runs. */
-	readonly developerViewUrl?: string;
-	/** Whether the scripted demo agent is available. */
-	readonly demo?: boolean;
-}
-
 export interface IProductConfiguration {
 	readonly version: string;
 	readonly date?: string;
@@ -147,9 +128,6 @@ export interface IProductConfiguration {
 
 	readonly nameShort: string;
 	readonly nameLong: string;
-
-	/** Set by the Agent Console launcher (`scripts/agent-console.ts`) for the console it serves. */
-	readonly agentConsole?: IAgentConsoleProductConfiguration;
 
 	readonly win32AppUserModelId?: string;
 	readonly win32MutexName?: string;

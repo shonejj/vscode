@@ -31,8 +31,6 @@ export const AUTOMATIONS_SECTION_ID = 'automations';
 export const CUSTOMIZATIONS_SECTION_ID = 'customizations';
 /** Prefixes the rows of canvases pinned to the sidebar, which the Canvases section lists. */
 export const PINNED_CANVAS_SECTION_PREFIX = 'pinnedCanvas:';
-/** Prefixes the rows that contributions add through `SessionsNavigationMenu`. */
-export const CONTRIBUTED_NAVIGATION_SECTION_PREFIX = 'navigation:';
 export const EXTERNAL_SESSIONS_SECTION_ID = 'external';
 /** Ungrouped sessions sectioned by date share one sort order across these sections, in display order. */
 export const DATE_SECTION_IDS: readonly string[] = ['recent', 'older'];
@@ -216,7 +214,7 @@ export function couldShowSessionHeaderStatus(sessions: readonly ISession[], read
 }
 
 export function isShortcutSection(sectionId: string): boolean {
-	return sectionId === NEW_SESSION_SECTION_ID || sectionId === AUTOMATIONS_SECTION_ID || sectionId === CUSTOMIZATIONS_SECTION_ID || isPinnedCanvasSection(sectionId) || sectionId.startsWith(CONTRIBUTED_NAVIGATION_SECTION_PREFIX);
+	return sectionId === NEW_SESSION_SECTION_ID || sectionId === AUTOMATIONS_SECTION_ID || sectionId === CUSTOMIZATIONS_SECTION_ID || isPinnedCanvasSection(sectionId);
 }
 
 function isPinnedCanvasSection(sectionId: string): boolean {

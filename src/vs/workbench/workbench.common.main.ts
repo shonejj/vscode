@@ -372,9 +372,6 @@ import './contrib/relauncher/browser/relauncher.contribution.js';
 // Modern UI (experimental)
 import './contrib/modernUI/browser/modernUI.contribution.js';
 
-// Agent Console: polish for the developer view (the classic workbench)
-import './contrib/agentConsole/browser/developerView.contribution.js';
-
 // Tasks
 import './contrib/tasks/browser/task.contribution.js';
 

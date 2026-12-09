@@ -8,7 +8,8 @@ product: it is not contributed back to microsoft/vscode, so skip upstream contri
 which the license requires. Do not use Microsoft trademarks (Visual Studio Code, the VS Code
 logo) as product branding, and do not point the product at the Visual Studio Marketplace,
 whose terms only cover Microsoft products; Open VSX is the extension gallery to use. Product
-docs: [AGENT_CONSOLE.md](AGENT_CONSOLE.md).
+docs: [AGENT_CONSOLE.md](AGENT_CONSOLE.md). The product's own code is in `console/` (router,
+project box, page) and `src/vs/platform/agentHost/node/acp/` (the engine's ACP adapter).
 
 ## Codebase
 
