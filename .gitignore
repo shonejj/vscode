@@ -59,3 +59,9 @@ dist
 .v[0-9]*/
 # Local agent validation evidence
 .agent-validation/
+
+# Third-party design skills, installed by scripts/install-design-skills.sh
+/.agents/skills/frontend-design/
+/.agents/skills/impeccable/
+/.agents/skills/taste-skill/
+/.agents/skills/ui-ux-pro-max/

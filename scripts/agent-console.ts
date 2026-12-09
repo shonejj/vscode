@@ -24,13 +24,19 @@ const os = require('os');
 const path = require('path');
 const crypto = require('crypto');
 const cp = require('child_process');
+const zlib = require('zlib');
 const minimist = require('minimist');
 
 const APP_ROOT = path.join(__dirname, '..');
 const AGENT_HOST_MAIN = path.join(APP_ROOT, 'out', 'vs', 'platform', 'agentHost', 'node', 'agentHostServerMain.js');
 const CODEX_CLI = path.join(APP_ROOT, 'node_modules', '@openai', 'codex', 'bin', 'codex.js');
 const API_PREFIX = '/api/agent-console/';
-const STATIC_ROOTS = ['out', 'node_modules', 'extensions', 'resources', '.build'];
+/** The bundled console that `agent-console.sh` builds: one script and one stylesheet instead of thousands of modules. */
+const BUNDLE_OUT = 'out-agent-console';
+const BUNDLE_ENTRY = 'vs/sessions/sessions.web.main.internal';
+const STATIC_ROOTS = ['out', BUNDLE_OUT, 'node_modules', 'extensions', 'resources', '.build'];
+/** Text assets worth compressing; fonts, images and source maps are sent as they are. */
+const COMPRESSIBLE = new Set(['.js', '.mjs', '.css', '.html', '.json', '.svg', '.wasm', '.ttf']);
 const MAX_BODY = 64 * 1024;
 
 /**
@@ -56,10 +62,16 @@ interface IConsoleContext {
 	readonly agentHostToken: string;
 	readonly agentHostPort: number;
 	readonly workspaceDir: string;
-	readonly developerViewUrl: string | undefined;
 	readonly keys: KeyStore;
 	readonly agentHost: AgentHostProcess;
 	readonly demo: boolean;
+	/** The folder the console's code is served from: {@link BUNDLE_OUT}, or `out` when serving the sources unbundled. */
+	readonly outDir: string;
+	/** Whether {@link outDir} is the bundle. */
+	readonly bundled: boolean;
+	/** Host names the console answers to (see {@link isAllowedHost}). */
+	readonly allowedHosts: ReadonlySet<string>;
+	readonly developerPort: number | undefined;
 }
 
 interface IProject {
@@ -87,13 +99,15 @@ function usage() {
 		'  --demo                 Add a scripted demo agent, to try the console without any key.',
 		'  --no-developer-view    Do not start the classic VS Code view.',
 		'  --no-open              Do not open a browser.',
+		'  --allowed-host <name>  Another host name the console answers to, such as a server name (repeatable).',
+		'  --dev                  Serve the unbundled sources from out/ (for working on the console itself).',
 	].join('\n'));
 }
 
 async function main() {
 	const args = minimist(process.argv.slice(2), {
-		boolean: ['help', 'demo', 'open', 'developer-view'],
-		string: ['host', 'port', 'workspace', 'data', 'name'],
+		boolean: ['help', 'demo', 'open', 'developer-view', 'dev'],
+		string: ['host', 'port', 'workspace', 'data', 'name', 'allowed-host'],
 		default: { open: true, 'developer-view': true },
 	});
 	if (args.help) {
@@ -126,10 +140,25 @@ async function main() {
 		startDeveloperView(host, developerPort, workspaceDir);
 	}
 
+	const bundled = !args.dev && fs.existsSync(path.join(APP_ROOT, BUNDLE_OUT, `${BUNDLE_ENTRY}.js`));
+	if (!bundled && !args.dev) {
+		console.log('  The console is not bundled yet, so it loads slowly. Run ./scripts/agent-console.sh --build to bundle it.');
+	}
+	const outDir = bundled ? BUNDLE_OUT : 'out';
+	const extraHosts = ([] as string[]).concat(args['allowed-host'] ?? [], (process.env['AGENT_CONSOLE_ALLOWED_HOSTS'] ?? '').split(','));
+	const allowedHosts = new Set(['localhost', '127.0.0.1', '[::1]', ...(host === '0.0.0.0' ? [] : [host]), ...extraHosts]
+		.map(name => name.trim().toLowerCase()).filter(Boolean));
 	const context: IConsoleContext = {
 		host, port, browserHost, productName, apiToken, agentHostToken, agentHostPort,
-		workspaceDir, developerViewUrl, keys, agentHost, demo: !!args.demo,
+		workspaceDir, keys, agentHost, demo: !!args.demo,
+		outDir, bundled, allowedHosts, developerPort: developerViewUrl ? developerPort : undefined,
 	};
+	if (bundled) {
+		// Compress the bundle now, so the first page load does not wait for it.
+		for (const file of [`${BUNDLE_ENTRY}.js`, `${BUNDLE_ENTRY}.css`]) {
+			getCompressed(path.join(APP_ROOT, BUNDLE_OUT, file), 'gzip').catch(() => { /* compressed on request instead */ });
+		}
+	}
 	const server = http.createServer((req: IncomingMessage, res: ServerResponse) => {
 		handle(req, res, context).catch((err: unknown) => {
 			console.error('[agent-console]', err);
@@ -172,7 +201,7 @@ async function handle(req: IncomingMessage, res: ServerResponse, ctx: IConsoleCo
 
 	if (url.pathname === '/' || url.pathname === '/index.html') {
 		res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' });
-		res.end(getConsoleHTML(ctx));
+		res.end(getConsoleHTML(ctx, req.headers.host!));
 		return;
 	}
 
@@ -181,7 +210,7 @@ async function handle(req: IncomingMessage, res: ServerResponse, ctx: IConsoleCo
 		return;
 	}
 
-	serveStatic(url.pathname, res);
+	serveStatic(req, url.pathname, res);
 }
 
 /**
@@ -189,14 +218,20 @@ async function handle(req: IncomingMessage, res: ServerResponse, ctx: IConsoleCo
  * another site cannot reach it through a rebound DNS name.
  */
 function isAllowedHost(hostHeader: string | undefined, ctx: IConsoleContext): boolean {
+	const hostname = parseHostname(hostHeader);
+	return !!hostname && ctx.allowedHosts.has(hostname);
+}
+
+/** The host name of a Host header (`[::1]` for IPv6), or undefined when it is not one. */
+function parseHostname(hostHeader: string | undefined): string | undefined {
 	if (!hostHeader) {
-		return false;
+		return undefined;
 	}
-	if (ctx.host === '0.0.0.0') {
-		return true;
+	try {
+		return new URL(`http://${hostHeader}`).hostname.toLowerCase();
+	} catch {
+		return undefined;
 	}
-	const allowed = new Set([`${ctx.host}:${ctx.port}`, `localhost:${ctx.port}`, `127.0.0.1:${ctx.port}`]);
-	return allowed.has(hostHeader.toLowerCase());
 }
 
 async function handleApi(req: IncomingMessage, res: ServerResponse, route: string, ctx: IConsoleContext): Promise<void> {
@@ -275,7 +310,7 @@ function agentStatuses(ctx: IConsoleContext) {
 	}));
 }
 
-function serveStatic(pathname: string, res: ServerResponse): void {
+function serveStatic(req: IncomingMessage, pathname: string, res: ServerResponse): void {
 	let decoded: string;
 	try {
 		decoded = decodeURIComponent(pathname);
@@ -298,9 +333,59 @@ function serveStatic(pathname: string, res: ServerResponse): void {
 			res.end('Not found');
 			return;
 		}
-		res.writeHead(200, { 'Content-Type': contentType(filePath) });
-		fs.createReadStream(filePath).pipe(res);
+		// Revalidated on every load: unchanged files cost a 304, and a rebuild is picked up at once.
+		const etag = `"${stat.size.toString(36)}-${Math.floor(stat.mtimeMs).toString(36)}"`;
+		const headers: Record<string, string> = { 'Content-Type': contentType(filePath), 'Cache-Control': 'no-cache', 'ETag': etag };
+		if (req.headers['if-none-match'] === etag) {
+			res.writeHead(304, headers);
+			res.end();
+			return;
+		}
+		const encoding = COMPRESSIBLE.has(path.extname(filePath)) && stat.size > 1024 ? pickEncoding(req.headers['accept-encoding']) : undefined;
+		if (!encoding) {
+			res.writeHead(200, { ...headers, 'Content-Length': String(stat.size) });
+			fs.createReadStream(filePath).pipe(res);
+			return;
+		}
+		getCompressed(filePath, encoding).then(body => {
+			res.writeHead(200, { ...headers, 'Content-Encoding': encoding, 'Content-Length': String(body.length), 'Vary': 'Accept-Encoding' });
+			res.end(body);
+		}, () => {
+			res.writeHead(500);
+			res.end();
+		});
 	});
+}
+
+type Encoding = 'br' | 'gzip';
+
+function pickEncoding(acceptEncoding: string | string[] | undefined): Encoding | undefined {
+	const accepted = String(acceptEncoding ?? '');
+	return /\bbr\b/.test(accepted) ? 'br' : /\bgzip\b/.test(accepted) ? 'gzip' : undefined;
+}
+
+/** Compressed files, kept until the file changes. */
+const compressedCache = new Map<string, { readonly mtimeMs: number; readonly body: Promise<Buffer> }>();
+
+function getCompressed(filePath: string, encoding: Encoding): Promise<Buffer> {
+	const key = `${encoding}:${filePath}`;
+	const mtimeMs = fs.statSync(filePath).mtimeMs;
+	const cached = compressedCache.get(key);
+	if (cached && cached.mtimeMs === mtimeMs) {
+		return cached.body;
+	}
+	const body = fs.promises.readFile(filePath).then((data: Buffer) => new Promise<Buffer>((resolve, reject) => {
+		const done = (err: Error | null, result: Buffer) => err ? reject(err) : resolve(result);
+		if (encoding === 'br') {
+			// Quality 5 compresses about as fast as gzip and noticeably smaller.
+			zlib.brotliCompress(data, { params: { [zlib.constants.BROTLI_PARAM_QUALITY]: 5, [zlib.constants.BROTLI_PARAM_SIZE_HINT]: data.length } }, done);
+		} else {
+			zlib.gzip(data, { level: 6 }, done);
+		}
+	}));
+	compressedCache.set(key, { mtimeMs, body });
+	body.catch(() => compressedCache.delete(key));
+	return body;
 }
 
 const CONTENT_TYPES: Record<string, string> = {
@@ -358,16 +443,35 @@ function safeEqual(a: string, b: string): boolean {
 	return left.length === right.length && crypto.timingSafeEqual(left, right);
 }
 
-function getConsoleHTML(ctx: IConsoleContext): string {
-	const fileRoot = `http://${ctx.browserHost}:${ctx.port}/out`;
+const cssImportsCache = new Map<string, Record<string, string>>();
+
+/** Unbundled sources: an import map that turns each module's stylesheet import into a stylesheet load. */
+function getCssImports(fileRoot: string): Record<string, string> {
+	const cached = cssImportsCache.get(fileRoot);
+	if (cached) {
+		return cached;
+	}
 	const imports: Record<string, string> = {};
+	cssImportsCache.set(fileRoot, imports);
 	for (const cssModule of collectCssFiles(path.join(APP_ROOT, 'out'), '')) {
 		const cssUrl = `${fileRoot}/${cssModule}`;
 		const jsSrc = `globalThis._VSCODE_CSS_LOAD('${cssUrl}');\n`;
 		imports[cssUrl] = `data:application/javascript;base64,${Buffer.from(jsSrc).toString('base64')}`;
 	}
+	return imports;
+}
 
-	const agentHostAddress = `${ctx.browserHost}:${ctx.agentHostPort}`;
+/**
+ * The console page. Its URLs use the host the browser asked for, so it also works
+ * behind a port mapping (Docker) or under a server name given with --allowed-host.
+ */
+function getConsoleHTML(ctx: IConsoleContext, hostHeader: string): string {
+	const hostname = parseHostname(hostHeader)!;
+	const fileRoot = `http://${hostHeader}/${ctx.outDir}`;
+	const cssImports = ctx.bundled ? undefined : getCssImports(fileRoot);
+	const developerViewUrl = ctx.developerPort ? `http://${hostname}:${ctx.developerPort}/` : undefined;
+
+	const agentHostAddress = `${hostname}:${ctx.agentHostPort}`;
 	const options = {
 		productConfiguration: {
 			nameShort: ctx.productName,
@@ -378,7 +482,7 @@ function getConsoleHTML(ctx: IConsoleContext): string {
 				apiToken: ctx.apiToken,
 				agentHostAddress,
 				workspaceFolder: ctx.workspaceDir,
-				developerViewUrl: ctx.developerViewUrl,
+				developerViewUrl,
 				demo: ctx.demo,
 			},
 		},
@@ -400,13 +504,13 @@ function getConsoleHTML(ctx: IConsoleContext): string {
 		const sheet = document.getElementById('vscode-css-modules').sheet;
 		globalThis._VSCODE_CSS_LOAD = function (url) { sheet.insertRule('@import url(' + url + ');', sheet.cssRules.length); };
 	</script>
-	<script type="importmap">
-${JSON.stringify({ imports }, null, 2)}
-	</script>
+	${cssImports
+			? `<script type="importmap">\n${JSON.stringify({ imports: cssImports }, null, 2)}\n\t</script>`
+			: `<link rel="modulepreload" href="${fileRoot}/${BUNDLE_ENTRY}.js" />\n\t<link rel="stylesheet" href="${fileRoot}/${BUNDLE_ENTRY}.css" />`}
 </head>
 <body aria-label="">
 	<script type="module">
-		import { create } from '${fileRoot}/vs/sessions/sessions.web.main.internal.js';
+		import { create } from '${fileRoot}/${BUNDLE_ENTRY}.js';
 		const options = ${JSON.stringify(options).replace(/</g, '\\u003c')};
 		create(document.body, {
 			...options,
@@ -581,7 +685,8 @@ class AgentHostProcess {
 					}
 				}
 			});
-			proc.stderr?.on('data', (data: Buffer) => process.stderr.write(data));
+			// Its connection token stays out of the log.
+			proc.stderr?.on('data', (data: Buffer) => process.stderr.write(data.toString().replace(/tkn=[^\s&]+/g, 'tkn=<hidden>')));
 			proc.on('exit', (code: number | null) => {
 				if (this.proc === proc) {
 					this.proc = undefined;

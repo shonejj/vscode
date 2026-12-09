@@ -3,9 +3,9 @@
 # Sets up and starts Agent Console from a fresh checkout:
 #   ./scripts/agent-console.sh [--build] [agent-console.ts options]
 #
-# The first run installs dependencies and builds the sources; later runs start straight away.
-# Pass --build after pulling new changes to rebuild. Every other option goes to
-# scripts/agent-console.ts (see --help there).
+# The first run installs dependencies and builds; later runs start in a couple of seconds and
+# rebuild on their own when the sources changed (a pull, a branch switch, an edit). --build
+# forces a rebuild. Every other option goes to scripts/agent-console.ts (see --help there).
 
 set -e
 
@@ -27,14 +27,14 @@ for arg in "$@"; do
 	fi
 done
 
+WANTED_MAJOR=$(cut -d. -f1 < .nvmrc)
 if ! command -v node >/dev/null 2>&1; then
-	echo "Agent Console needs Node.js $(cat .nvmrc) or newer: https://nodejs.org" >&2
+	echo "Agent Console needs Node.js $WANTED_MAJOR ($(cat .nvmrc) or a later $WANTED_MAJOR.x): https://nodejs.org" >&2
 	exit 1
 fi
 NODE_MAJOR=$(node -p 'process.versions.node.split(".")[0]')
-WANTED_MAJOR=$(cut -d. -f1 < .nvmrc)
-if [ "$NODE_MAJOR" -lt "$WANTED_MAJOR" ]; then
-	echo "Agent Console needs Node.js $(cat .nvmrc) or newer, found $(node -v). With nvm: nvm install && nvm use" >&2
+if [ "$NODE_MAJOR" != "$WANTED_MAJOR" ]; then
+	echo "Agent Console needs Node.js $WANTED_MAJOR ($(cat .nvmrc) or a later $WANTED_MAJOR.x), found $(node -v). With nvm: nvm install && nvm use" >&2
 	exit 1
 fi
 
@@ -52,12 +52,32 @@ if [ ! -d node_modules ]; then
 	BUILD=1
 fi
 
-if [ "$BUILD" == "1" ] || [ ! -f out/vs/platform/agentHost/node/agentHostServerMain.js ]; then
-	echo "[agent-console] Building"
-	pnpm run transpile-client
+# The sources the build was made from: the commit plus any local edits.
+STAMP_FILE=out-agent-console/.build-stamp
+if git rev-parse HEAD >/dev/null 2>&1; then
+	STAMP="$(git rev-parse HEAD) $(git status --porcelain -- src product.json | cksum)"
+else
+	STAMP="no-git"
+fi
+if [ ! -f out/vs/platform/agentHost/node/agentHostServerMain.js ] || [ ! -f "$STAMP_FILE" ]; then
+	BUILD=1
+elif [ "$STAMP" != "no-git" ] && [ "$STAMP" != "$(cat "$STAMP_FILE")" ]; then
+	echo "[agent-console] The sources changed since the last build"
+	BUILD=1
 fi
 
-# Built-in extensions (themes, languages) the console and the developer view load
-pnpm run download-builtin-extensions >/dev/null
+if [ "$BUILD" == "1" ]; then
+	echo "[agent-console] Building (about a minute)"
+	# The agent host runs from out/; the console is one bundle in out-agent-console/. They build side by side.
+	pnpm run transpile-client >/tmp/agent-console-transpile.log 2>&1 &
+	TRANSPILE=$!
+	node build/next/index.ts bundle --minify --target web --out out-agent-console >/tmp/agent-console-bundle.log 2>&1 &
+	BUNDLE=$!
+	if ! wait $TRANSPILE; then cat /tmp/agent-console-transpile.log >&2; exit 1; fi
+	if ! wait $BUNDLE; then cat /tmp/agent-console-bundle.log >&2; exit 1; fi
+	# Built-in extensions (themes, languages) the developer view loads
+	pnpm run download-builtin-extensions >/dev/null 2>&1 || echo "[agent-console] Could not download built-in extensions; the developer view will miss some" >&2
+	echo "$STAMP" > "$STAMP_FILE"
+fi
 
 exec node ./scripts/agent-console.ts "${ARGS[@]}"

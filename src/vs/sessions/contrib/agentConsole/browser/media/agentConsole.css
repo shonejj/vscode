@@ -8,7 +8,7 @@
 .agent-console-page {
 	display: flex;
 	flex-direction: column;
-	gap: var(--vscode-spacing-size240);
+	gap: var(--vscode-spacing-size320);
 	padding: var(--vscode-spacing-size160) 0 var(--vscode-spacing-size320);
 }
 
@@ -76,10 +76,6 @@
 
 .agent-console-empty {
 	color: var(--vscode-descriptionForeground);
-	padding: var(--vscode-spacing-size160);
-	border: 1px dashed var(--vscode-editorWidget-border);
-	border-radius: var(--vscode-cornerRadius-medium);
-	text-align: center;
 }
 
 /* ---- Start a project ---- */
@@ -93,30 +89,28 @@
 
 .agent-console-start-heading {
 	display: flex;
-	align-items: center;
-	gap: var(--vscode-spacing-size120);
+	flex-direction: column;
+	gap: var(--vscode-spacing-size40);
+	padding-bottom: var(--vscode-spacing-size40);
 }
 
-.agent-console-brand-mark {
+.agent-console-start-heading > p {
+	max-width: 68ch;
+}
+
+/* The brief is the heart of the form: room for a few sentences before it grows. */
+.agent-console-brief .monaco-inputbox textarea {
+	min-height: 54px;
+}
+
+.agent-console-brand {
 	display: flex;
-	align-items: center;
-	justify-content: center;
-	width: 32px;
-	height: 32px;
-	border-radius: var(--vscode-cornerRadius-medium);
-	background-color: var(--vscode-button-background);
-	color: var(--vscode-button-foreground);
-	font-size: var(--vscode-fontSize-label1);
-	font-weight: var(--vscode-fontWeight-semiBold);
-	overflow: hidden;
-	flex-shrink: 0;
 }
 
-.agent-console-brand-mark img {
-	width: 100%;
-	height: 100%;
+.agent-console-brand-logo {
+	max-height: 32px;
+	max-width: 160px;
 	object-fit: contain;
-	background-color: var(--vscode-editorWidget-background);
 }
 
 .agent-console-field {
@@ -230,32 +224,35 @@
 
 /* ---- Agents ---- */
 
-.agent-console-agent-pills {
+.agent-console-agents-summary {
 	display: flex;
-	flex-wrap: wrap;
-	gap: var(--vscode-spacing-size80);
-}
-
-.agent-console-pill {
-	display: inline-flex;
 	align-items: center;
-	gap: var(--vscode-spacing-size60);
-	padding: var(--vscode-spacing-size40) var(--vscode-spacing-size100);
-	border: 1px solid var(--vscode-editorWidget-border);
-	border-radius: var(--vscode-cornerRadius-medium);
+	gap: var(--vscode-spacing-size160);
 }
 
-.agent-console-pill-state {
-	color: var(--vscode-descriptionForeground);
-	font-size: var(--vscode-fontSize-label1);
+.agent-console-agents-summary > p {
+	flex: 1;
+	max-width: 68ch;
 }
 
-.agent-console-pill[data-connected="true"] .agent-console-pill-state {
-	color: var(--vscode-charts-green);
+.agent-console-agents-summary > .monaco-button {
+	width: auto;
+	flex-shrink: 0;
+	margin-left: auto;
+	padding-left: var(--vscode-spacing-size120);
+	padding-right: var(--vscode-spacing-size120);
 }
 
 .agent-console-agents {
 	gap: var(--vscode-spacing-size120);
+}
+
+.agent-console-agent-list {
+	overflow: hidden;
+}
+
+.agent-console-agent + .agent-console-agent {
+	border-top: 1px solid var(--vscode-editorWidget-border);
 }
 
 .agent-console-agent {
@@ -284,10 +281,11 @@
 
 .agent-console-badge {
 	font-size: var(--vscode-fontSize-label1);
-	padding: 1px var(--vscode-spacing-size80);
+	line-height: 18px;
+	padding: 0 var(--vscode-spacing-size80);
+	border: 1px solid transparent;
 	border-radius: var(--vscode-cornerRadius-circle);
-	background-color: var(--vscode-badge-background);
-	color: var(--vscode-badge-foreground);
+	color: var(--vscode-descriptionForeground);
 }
 
 .agent-console-badge[data-connected="true"] {

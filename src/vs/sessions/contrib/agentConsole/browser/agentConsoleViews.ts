@@ -58,15 +58,12 @@ export function getBrand(configurationService: IConfigurationService, productSer
 	return { name, logo: logo && /^(https?:|data:image\/)/i.test(logo) ? logo : undefined };
 }
 
-function renderBrandMark(container: HTMLElement, brand: { name: string; logo: string | undefined }): void {
-	const mark = dom.append(container, $('.agent-console-brand-mark'));
+/** The brand logo, when one is set: the brand name is already the page title. */
+function renderBrandLogo(container: HTMLElement, brand: { name: string; logo: string | undefined }): void {
 	if (brand.logo) {
-		const img = dom.append(mark, $<HTMLImageElement>('img'));
+		const img = dom.append(container, $<HTMLImageElement>('img.agent-console-brand-logo'));
 		img.src = brand.logo;
-		img.alt = '';
-	} else {
-		mark.textContent = brand.name.split(/\s+/).filter(Boolean).slice(0, 2).map(word => word[0]).join('').toUpperCase();
-		mark.setAttribute('aria-hidden', 'true');
+		img.alt = brand.name;
 	}
 }
 
@@ -108,9 +105,12 @@ class ProjectRenderer implements IListRenderer<IAgentConsoleProject, IProjectTem
 			const sessions = this.projects.getSessions(project);
 			const activity = this.projects.getActivity(project, reader);
 			const updated = sessions[0]?.updatedAt.read(reader).getTime() ?? project.modified;
-			template.detail.textContent = sessions.length === 1
-				? localize('projectDetailOne', "{0} · 1 session · updated {1}", project.folder, fromNow(updated, true))
-				: localize('projectDetailMany', "{0} · {1} sessions · updated {2}", project.folder, sessions.length, fromNow(updated, true));
+			template.detail.textContent = sessions.length === 0
+				? localize('projectDetailNone', "No sessions yet, created {0}", fromNow(updated, true))
+				: sessions.length === 1
+					? localize('projectDetailOne', "1 session, updated {0}", fromNow(updated, true))
+					: localize('projectDetailMany', "{0} sessions, updated {1}", sessions.length, fromNow(updated, true));
+			template.detail.title = project.path;
 			template.activity.textContent = getProjectActivityLabel(activity);
 			template.activity.dataset.activity = activity;
 		}));
@@ -128,10 +128,10 @@ class ProjectRenderer implements IListRenderer<IAgentConsoleProject, IProjectTem
 export class AgentConsoleHomeView extends AbstractCustomView {
 
 	readonly title: IObservable<string>;
-	override readonly description: IObservable<string | undefined> = constObservable(localize('home.description', "Describe what you want built. An agent works on it in its own project, and you follow along."));
 	override readonly maxWidth = 880;
 
 	private readonly projects: AgentConsoleProjects;
+	private readonly brandChanged: IObservable<void>;
 	private list: WorkbenchList<IAgentConsoleProject> | undefined;
 	private nameInput: InputBox | undefined;
 	private width = 0;
@@ -148,7 +148,7 @@ export class AgentConsoleHomeView extends AbstractCustomView {
 	) {
 		super();
 		this.projects = instantiationService.createInstance(AgentConsoleProjects);
-		const brandChanged = observableSignalFromEvent(this, Event.filter(configurationService.onDidChangeConfiguration, e => e.affectsConfiguration(AGENT_CONSOLE_BRAND_NAME_SETTING)));
+		const brandChanged = this.brandChanged = observableSignalFromEvent(this, Event.filter(configurationService.onDidChangeConfiguration, e => e.affectsConfiguration(AGENT_CONSOLE_BRAND_NAME_SETTING) || e.affectsConfiguration(AGENT_CONSOLE_BRAND_LOGO_SETTING)));
 		this.title = derived(this, reader => {
 			brandChanged.read(reader);
 			return getBrand(configurationService, productService).name;
@@ -157,6 +157,13 @@ export class AgentConsoleHomeView extends AbstractCustomView {
 
 	render(container: HTMLElement): void {
 		const page = dom.append(container, $('.agent-console-page'));
+		const logoSlot = dom.append(page, $('.agent-console-brand'));
+		this._register(autorun(reader => {
+			this.brandChanged.read(reader);
+			dom.clearNode(logoSlot);
+			renderBrandLogo(logoSlot, getBrand(this.configurationService, this.productService));
+			logoSlot.classList.toggle('hidden', !logoSlot.firstChild);
+		}));
 		this.renderStart(dom.append(page, $('section.agent-console-section')));
 		this.renderProjects(dom.append(page, $('section.agent-console-section')));
 		this.renderAgents(dom.append(page, $('section.agent-console-section')));
@@ -166,17 +173,10 @@ export class AgentConsoleHomeView extends AbstractCustomView {
 	private renderStart(section: HTMLElement): void {
 		const card = dom.append(section, $('.agent-console-card.agent-console-start'));
 		const heading = dom.append(card, $('.agent-console-start-heading'));
-		const brandSlot = dom.append(heading, $('.agent-console-brand-slot'));
-		const headingText = dom.append(heading, $('div'));
-		const title = dom.append(headingText, $('h2', undefined, localize('start.title', "Start a project")));
+		const title = dom.append(heading, $('h2', undefined, localize('start.title', "Start a project")));
 		title.id = 'agent-console-start-title';
 		card.setAttribute('aria-labelledby', title.id);
-		dom.append(headingText, $('p.agent-console-muted', undefined, localize('start.subtitle', "Give it a name and say what it should do, in your own words.")));
-		this._register(autorun(reader => {
-			this.title.read(reader);
-			dom.clearNode(brandSlot);
-			renderBrandMark(brandSlot, getBrand(this.configurationService, this.productService));
-		}));
+		dom.append(heading, $('p.agent-console-muted', undefined, localize('start.subtitle', "Name it and describe what it should do, in your own words. The agent works in its own project folder and you follow along.")));
 
 		const nameField = dom.append(card, $('.agent-console-field'));
 		dom.append(nameField, $('label', { for: 'agent-console-project-name' }, localize('start.name', "Project name")));
@@ -186,7 +186,7 @@ export class AgentConsoleHomeView extends AbstractCustomView {
 		}));
 		nameInput.inputElement.id = 'agent-console-project-name';
 
-		const briefField = dom.append(card, $('.agent-console-field'));
+		const briefField = dom.append(card, $('.agent-console-field.agent-console-brief'));
 		dom.append(briefField, $('label', { for: 'agent-console-project-brief' }, localize('start.brief', "What should the agent build?")));
 		const briefInput = this._register(new InputBox(briefField, this.contextViewService, {
 			placeholder: localize('start.briefPlaceholder', "A page where patients pick a service and a time, then pay a deposit."),
@@ -257,7 +257,7 @@ export class AgentConsoleHomeView extends AbstractCustomView {
 		const header = dom.append(section, $('.agent-console-section-header'));
 		const title = dom.append(header, $('h3', undefined, localize('projects.title', "Projects")));
 		const count = dom.append(header, $('span.agent-console-count'));
-		const empty = dom.append(section, $('p.agent-console-empty', undefined, localize('projects.empty', "No projects yet. Start one above, and it shows here with what its agents are doing.")));
+		const empty = dom.append(section, $('p.agent-console-empty', undefined, localize('projects.empty', "Your projects appear here, with what their agents are doing: working, waiting for you, or done.")));
 		const listContainer = dom.append(section, $('.agent-console-card.agent-console-list'));
 
 		const sessionsChanged = observableSignalFromEvent(this, this.sessionsManagementService.onDidChangeSessions);
@@ -298,26 +298,28 @@ export class AgentConsoleHomeView extends AbstractCustomView {
 	private renderAgents(section: HTMLElement): void {
 		const header = dom.append(section, $('.agent-console-section-header'));
 		dom.append(header, $('h3', undefined, localize('agents.title', "Agents")));
-		const manage = this._register(new Button(header, { ...defaultButtonStyles, secondary: true, small: true }));
-		manage.label = localize('agents.manage', "Manage agents");
+		const row = dom.append(section, $('.agent-console-agents-summary'));
+		const text = dom.append(row, $('p'));
+		const manage = this._register(new Button(row, { ...defaultButtonStyles, secondary: true }));
 		this._register(manage.onDidClick(() => this.commandService.executeCommand(SHOW_AGENTS_COMMAND_ID)));
-		const row = dom.append(section, $('.agent-console-agent-pills'));
 		this._register(autorun(reader => {
 			const status = this.engine.status.read(reader);
-			dom.clearNode(row);
 			if (!status) {
-				dom.append(row, $('span.agent-console-muted', undefined, localize('agents.unreachable', "The agent engine is not reachable. Is the launcher still running?")));
+				text.textContent = localize('agents.unreachable', "The agent engine is not responding. Check that Agent Console is still running.");
+				manage.element.classList.add('hidden');
 				return;
 			}
-			for (const agent of status.agents) {
-				const connected = agent.keyKind === 'signIn' ? undefined : !!agent.configured;
-				const pill = dom.append(row, $('.agent-console-pill'));
-				dom.append(pill, renderIcon(getAgentIcon(agent.id)));
-				dom.append(pill, $('span', undefined, agent.name));
-				dom.append(pill, $('span.agent-console-pill-state', undefined, connected === undefined
-					? localize('agents.signIn', "GitHub sign-in")
-					: connected ? localize('agents.connected', "Connected") : localize('agents.notConnected', "Not connected")));
-				pill.dataset.connected = String(connected ?? 'signIn');
+			manage.element.classList.remove('hidden');
+			const connected = status.agents.filter(agent => agent.keyKind !== 'signIn' && agent.configured).map(agent => agent.name);
+			const signIn = status.agents.filter(agent => agent.keyKind === 'signIn').map(agent => agent.name);
+			if (connected.length) {
+				text.textContent = signIn.length
+					? localize('agents.connectedWithSignIn', "Connected with your key: {0}. {1} works with your GitHub account.", connected.join(', '), signIn.join(', '))
+					: localize('agents.connected', "Connected with your key: {0}.", connected.join(', '));
+				manage.label = localize('agents.manage', "Manage agents");
+			} else {
+				text.textContent = localize('agents.none', "No agent has a key yet. Add your Anthropic or OpenAI API key to use Claude Code or Codex, or use GitHub Copilot with your GitHub account.");
+				manage.label = localize('agents.connect', "Connect an agent");
 			}
 		}));
 	}
@@ -391,16 +393,18 @@ export class AgentConsoleAgentsView extends AbstractCustomView {
 			return;
 		}
 		const defaultAgent = this.projects.getPreferredAgentId();
+		// One list, like a settings page: each agent is a row of it.
+		const list = dom.append(container, $('.agent-console-card.agent-console-agent-list'));
 		for (const agent of status.agents) {
-			this.renderAgent(container, agent, defaultAgent === agent.id);
+			this.renderAgent(list, agent, defaultAgent === agent.id);
 		}
 		if (this.engine.configuration?.demo) {
-			this.renderDemoAgent(container, defaultAgent === DEMO_AGENT_ID);
+			this.renderDemoAgent(list, defaultAgent === DEMO_AGENT_ID);
 		}
 	}
 
 	private renderAgent(container: HTMLElement, agent: IAgentConsoleAgent, isDefault: boolean): void {
-		const card = dom.append(container, $('section.agent-console-card.agent-console-agent'));
+		const card = dom.append(container, $('section.agent-console-agent'));
 		card.setAttribute('aria-label', agent.name);
 		const connected = agent.keyKind === 'signIn' ? undefined : !!agent.configured;
 		this.renderAgentHeader(card, agent.id, agent.name, agent.vendor, connected === undefined
@@ -491,7 +495,7 @@ export class AgentConsoleAgentsView extends AbstractCustomView {
 	}
 
 	private renderDemoAgent(container: HTMLElement, isDefault: boolean): void {
-		const card = dom.append(container, $('section.agent-console-card.agent-console-agent'));
+		const card = dom.append(container, $('section.agent-console-agent'));
 		const name = localize('demoAgent', "Demo agent");
 		card.setAttribute('aria-label', name);
 		this.renderAgentHeader(card, DEMO_AGENT_ID, name, localize('demoAgent.vendor', "Built in"), localize('agentsView.ready', "Ready"), true);

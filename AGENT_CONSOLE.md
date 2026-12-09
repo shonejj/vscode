@@ -13,8 +13,10 @@ Needs Node.js 24 (see `.nvmrc`) and git. On macOS or Linux:
 git clone https://github.com/shonejj/vscode.git && cd vscode && ./scripts/agent-console.sh
 ```
 
-The first run installs dependencies and builds the sources, which takes a while. Later runs
-start in seconds. The console opens at <http://127.0.0.1:8080/>.
+The first run installs dependencies (several minutes: it is the whole editor platform) and
+builds in about a minute. Later runs start in about two seconds, and rebuild by themselves
+when the sources changed (a pull, a branch switch, an edit). The console opens at
+<http://127.0.0.1:8080/>.
 
 To try it before you have any API key, add the scripted demo agent:
 
@@ -22,7 +24,7 @@ To try it before you have any API key, add the scripted demo agent:
 ./scripts/agent-console.sh --demo
 ```
 
-After pulling new changes, rebuild once:
+To force a rebuild:
 
 ```bash
 ./scripts/agent-console.sh --build
@@ -34,12 +36,39 @@ Other options (all optional):
 | --- | --- | --- |
 | `--port` | `8080` | Console port. The agent host uses port + 1, the developer view port + 2. |
 | `--host` | `127.0.0.1` | Address to listen on. Keep the default unless you know you need another. |
+| `--allowed-host` | | Another host name the console answers to, such as a server name (`AGENT_CONSOLE_ALLOWED_HOSTS`, comma separated). |
 | `--workspace` | `~/AgentConsole` | Folder that holds the projects (`AGENT_CONSOLE_WORKSPACE`). |
 | `--data` | `~/.agent-console` | Where keys and agent settings are kept (`AGENT_CONSOLE_HOME`). |
 | `--name` | `Agent Console` | Product name shown in the window title. |
 | `--demo` | off | Add the scripted demo agent. |
 | `--no-developer-view` | off | Do not start the classic VS Code view. |
 | `--no-open` | off | Do not open a browser. |
+| `--dev` | off | Serve the unbundled sources from `out/` (for working on the console: `pnpm run watch-client`, then reload). |
+
+## Run it with Docker
+
+```bash
+docker build -t agent-console .
+docker run --rm -p 127.0.0.1:8080-8082:8080-8082 \
+  -v agent-console-data:/data -v agent-console-projects:/projects agent-console
+```
+
+Open <http://localhost:8080/>. Keys live in the `/data` volume and projects in `/projects`,
+so they survive restarts. Map the same three port numbers on both sides: the browser talks
+to the agent host on 8081 and the developer view on 8082. Add `-e AGENT_CONSOLE_DEMO=1` for
+the demo agent. To reach it by a server name, add
+`-e AGENT_CONSOLE_ALLOWED_HOSTS=console.example.com`, and only behind your own sign-in (see
+"Later: the admin side"): the engine itself has no accounts.
+
+The image builds in two stages: the first installs and builds (compilers included), the
+second keeps only what runs, and runs as the unprivileged `node` user.
+
+## Why it starts fast
+
+The console is served as one bundled script and stylesheet (`out-agent-console/`, about
+7 MB compressed) instead of the 6,000 separate development modules: the first load takes
+about 3 seconds instead of 18, a reload about 1 second. The engine compresses files once and
+keeps them in memory, and answers unchanged files with `304 Not Modified`.
 
 ## What you get
 
@@ -79,8 +108,9 @@ browser ──► scripts/agent-console.ts  (engine: serves the window, keys and
   (`/api/agent-console/projects`). A project is a folder with a README and a git
   repository, so the Changes view can diff the agent's work from the first edit.
 - **Console** (`src/vs/sessions/contrib/agentConsole`): the Home and Agents pages. They are
-  custom views of the Agents window built from VS Code widgets (input boxes, select box,
-  buttons, the workbench list) and its theme tokens. Sessions are ordinary Agents window
+  custom views of the Agents window built from its own widgets (input boxes, select box,
+  buttons, the workbench list) and theme tokens, bundled with the window into
+  `out-agent-console/`. Sessions are ordinary Agents window
   sessions whose folder is the project folder.
 - **Sidebar entries** come from a new menu, `SessionsNavigationMenu`
   (`src/vs/workbench/contrib/sessions/browser/views/sessionsListCommon.ts`). Any
@@ -121,11 +151,22 @@ in a separate control-plane service in front of this engine, not inside it:
 The engine stays a single-user, local-first process. That keeps it simple to run and
 test.
 
+## Design skills
+
+The console's pages were reviewed with four design skills for Claude Code: `frontend-design`
+(Anthropic), `taste-skill`, `impeccable` and `ui-ux-pro-max`. They are not part of the
+repository; install them, pinned to reviewed versions, with:
+
+```bash
+./scripts/install-design-skills.sh
+```
+
 ## Limits today
 
 - The demo agent answers with fixed test replies. It checks that projects, sessions and
   the Changes view work, it does not build anything. In the sidebar its sessions appear
   under "Agent mock" rather than the project, because it reports no working folder.
 - The engine serves the web build. The desktop (Electron) build is not wired to it yet.
+- The first `pnpm install` takes several minutes; Docker builds it once into an image.
 - The engine is for one person on their own machine. Do not expose it on a network
   without the control plane above.

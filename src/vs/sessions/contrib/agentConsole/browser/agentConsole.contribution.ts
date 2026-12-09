@@ -8,7 +8,7 @@ import { Disposable } from '../../../../base/common/lifecycle.js';
 import { autorun } from '../../../../base/common/observable.js';
 import { URI } from '../../../../base/common/uri.js';
 import { localize, localize2 } from '../../../../nls.js';
-import { Action2, MenuId, registerAction2 } from '../../../../platform/actions/common/actions.js';
+import { Action2, registerAction2 } from '../../../../platform/actions/common/actions.js';
 import { Extensions as ConfigurationExtensions, IConfigurationRegistry } from '../../../../platform/configuration/common/configurationRegistry.js';
 import { IContextKeyService, RawContextKey } from '../../../../platform/contextkey/common/contextkey.js';
 import { SyncDescriptor } from '../../../../platform/instantiation/common/descriptors.js';
@@ -35,7 +35,6 @@ const NEW_PROJECT_COMMAND_ID = 'agentConsole.newProject';
 const OPEN_DEVELOPER_VIEW_COMMAND_ID = 'agentConsole.openDeveloperView';
 const HOME_SHOWN_STORAGE_KEY = 'agentConsole.homeShown';
 
-const AgentConsoleHomeMenu = new MenuId('AgentConsoleHome');
 
 /** Whether this window was served by the Agent Console launcher. */
 const AgentConsoleEnabledContext = new RawContextKey<boolean>('agentConsole.enabled', false);
@@ -93,7 +92,6 @@ class AgentConsoleContribution extends Disposable {
 		this._register(customViewService.registerCustomView({
 			id: HOME_VIEW_ID,
 			ctor: new SyncDescriptor(AgentConsoleHomeView),
-			actions: { style: 'buttonBar', menuId: AgentConsoleHomeMenu },
 		}, { restore: true }));
 		this._register(customViewService.registerCustomView({
 			id: AGENTS_VIEW_ID,
@@ -163,7 +161,6 @@ registerAction2(class extends Action2 {
 			icon: Codicon.newFolder,
 			f1: true,
 			precondition: AgentConsoleEnabledContext,
-			menu: [{ id: AgentConsoleHomeMenu, group: 'navigation', order: 2 }],
 		});
 	}
 	async run(accessor: ServicesAccessor): Promise<void> {
@@ -204,10 +201,7 @@ registerAction2(class extends Action2 {
 			icon: Codicon.code,
 			f1: true,
 			precondition: AgentConsoleEnabledContext,
-			menu: [
-				{ id: SessionsNavigationMenu, group: 'navigation', order: 3, when: AgentConsoleEnabledContext },
-				{ id: AgentConsoleHomeMenu, group: 'navigation', order: 1 },
-			],
+			menu: [{ id: SessionsNavigationMenu, group: 'navigation', order: 3, when: AgentConsoleEnabledContext }],
 		});
 	}
 	async run(accessor: ServicesAccessor): Promise<void> {
